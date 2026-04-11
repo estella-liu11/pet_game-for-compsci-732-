@@ -1,0 +1,1 @@
+frontend setup is documented in the root README
