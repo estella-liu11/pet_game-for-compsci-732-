@@ -1,456 +1,182 @@
-# Pet Companion Playground
+# Pet Companion Playground (Express vs FastAPI + MongoDB + Docker)
 
-This project is a small interactive pet game built to compare **two backend implementations** with the **same React frontend**:
+This repository uses **one shared React frontend** to compare two backend implementations:
 
-- `backend-fastAPI`: FastAPI + Python
-- `backend-express`: Express + Node.js
-- `frontend`: React + Vite
+- **Express** (Node.js): `backend-express`
+- **FastAPI** (Python): `backend-fastAPI`
+- **Frontend** (React + Vite): `frontend`
+- **Database**: MongoDB (started via Docker Compose)
 
-The app allows a user to:
+You can use this project to demonstrate:
 
-- register and log in
-- rename the pet
-- right-click the pet to trigger actions such as sing, dance, cry, play, and greet
-- increase the account balance by `$1` after each play action
+- How the **same features** look in Express vs FastAPI (routing, validation, error handling)
+- FastAPI automatic documentation (`/docs`) and Pydantic validation
+- Basic MongoDB CRUD (users, balance, pet state)
 
-The FastAPI version is designed to demonstrate:
+---
 
-- automatic API documentation at `/docs`
-- built-in data validation with Pydantic
-- less manual handling for request validation and business logic
-- better developer experience when building the same feature set
-
-## 1. Project Structure
+## Project structure
 
 ```text
-732-project-python/
-├── backend-express/
-│   ├── package.json
-│   └── server.js
-├── backend-fastAPI/
-│   └── main.py
-├── frontend/
-│   ├── .env.example
-│   ├── package.json
-│   └── src/
-│       ├── App.jsx
-│       ├── App.css
-│       └── index.css
+.
+├── backend-express/      # Node + Express + Mongoose
+├── backend-fastAPI/      # Python + FastAPI + PyMongo
+├── frontend/             # React + Vite (connects to one backend at a time)
+├── docker-compose.yml    # Mongo + both backends + frontend (dev server)
 ├── .gitignore
-├── README.md
-└── requirements.txt
+└── README.md
 ```
 
-## 2. What You Need Before Running
+---
 
-Please install these first:
+## Run (recommended: Docker Compose)
 
-- `Python 3.10` or newer
-- `Node.js 18` or newer
-- `npm`
+### Prerequisites
 
-You do **not** need MongoDB for the current version.
+- Install Docker Desktop (or Docker Engine)
+- (Optional) If you want to run `frontend/` or `backend-express/` locally without Docker: Node.js **20+** is recommended
 
-Both backends currently use an **in-memory store**, which means:
-
-- the app is easy to run on another machine
-- no database setup is required
-- user accounts and balances reset when the backend restarts
-
-## 3. Important Idea: The Frontend Can Only Talk To One Backend At A Time
-
-The frontend reads the backend URL from:
-
-- `frontend/.env`
-
-The key is:
-
-```env
-VITE_API_BASE_URL=http://127.0.0.1:8000
-```
-
-or
-
-```env
-VITE_API_BASE_URL=http://127.0.0.1:3000
-```
-
-Use:
-
-- `8000` for FastAPI
-- `3000` for Express
-
-If you change `frontend/.env`, you must **stop and restart** the frontend dev server.
-
-## 4. First-Time Setup
-
-If you have just pulled the repository, start here.
-
-### 4.1 Frontend Setup
-
-Open a terminal and run:
-
-```bash
-cd frontend
-npm install
-```
-
-### 4.2 FastAPI Backend Setup
-
-From the project root, run:
-
-```bash
-python3 -m pip install -r requirements.txt
-```
-
-### 4.3 Express Backend Setup
-
-Open another terminal and run:
-
-```bash
-cd backend-express
-npm install
-```
-
-## 5. How To Run The Project With FastAPI
-
-This is the recommended version if you want to demonstrate FastAPI features such as `/docs` and Pydantic validation.
-
-### Step 1: Configure the frontend to use FastAPI
-
-Create or edit:
-
-- `frontend/.env`
-
-Write:
-
-```env
-VITE_API_BASE_URL=http://127.0.0.1:8000
-```
-
-You can also copy the example file first:
-
-```bash
-cd frontend
-cp .env.example .env
-```
-
-Then edit `.env` so it points to port `8000`.
-
-### Step 2: Start the FastAPI backend
+### Start (frontend defaults to FastAPI on 8000)
 
 From the project root:
 
 ```bash
-cd backend-fastAPI
-python3 -m uvicorn main:app --reload --host 127.0.0.1 --port 8000
+docker compose up --build
 ```
 
-If the backend starts correctly, you should see output similar to:
+Then open:
 
-```text
-Uvicorn running on http://127.0.0.1:8000
+- Frontend: `http://localhost:5173`
+- FastAPI docs: `http://localhost:8000/docs`
+- Express (if you switch to Express): `http://localhost:3000`
+
+> Note: `docker-compose.yml` starts both backends, but the **frontend can talk to only one backend at a time**, controlled by `VITE_API_BASE_URL` (see the next section).
+
+---
+
+## Switch which backend the frontend uses
+
+The frontend uses `VITE_API_BASE_URL` to decide where requests go:
+
+- **FastAPI**：`http://localhost:8000`
+- **Express**：`http://localhost:3000`
+
+One-line summary: **when running the frontend locally, changing `VITE_API_BASE_URL` in `frontend/.env` switches the backend** (restart `npm run dev` after editing).
+
+### Switch in Docker Compose
+
+Edit `frontend.environment` in `docker-compose.yml`:
+
+```yml
+VITE_API_BASE_URL=http://localhost:3000
 ```
 
-### Step 3: Start the frontend
-
-In a second terminal:
+Then restart containers (simple approach):
 
 ```bash
-cd frontend
-npm run dev
+docker compose up --build
 ```
 
-Vite will print a local URL, usually something like:
+### Switch when running the frontend locally (not in a container)
 
-```text
-http://localhost:5173
-```
-
-Open that URL in your browser.
-
-### Step 4: Optional FastAPI docs page
-
-Open:
-
-- [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
-
-This page is useful for demonstrating FastAPI automatic API documentation and validation behavior.
-
-## 6. How To Run The Project With Express
-
-Use this version if you want to compare Express with FastAPI.
-
-### Step 1: Configure the frontend to use Express
-
-Edit:
-
-- `frontend/.env`
-
-Write:
-
-```env
-VITE_API_BASE_URL=http://127.0.0.1:3000
-```
-
-### Step 2: Start the Express backend
-
-In a terminal:
-
-```bash
-cd backend-express
-npm run dev
-```
-
-If the backend starts correctly, you should see:
-
-```text
-Express running on http://127.0.0.1:3000
-```
-
-### Step 3: Start the frontend
-
-In another terminal:
-
-```bash
-cd frontend
-npm run dev
-```
-
-Open the local Vite URL shown in the terminal.
-
-## 7. How To Switch Between FastAPI And Express
-
-Only one file needs to be changed:
-
-- `frontend/.env`
-
-Use one of these values:
-
-```env
-VITE_API_BASE_URL=http://127.0.0.1:8000
-```
-
-or
-
-```env
-VITE_API_BASE_URL=http://127.0.0.1:3000
-```
-
-After changing it:
-
-1. stop the frontend dev server with `Ctrl + C`
-2. run `npm run dev` again
-3. refresh the browser
-
-## 8. How To Use The App
-
-Once both frontend and backend are running:
-
-1. open the frontend page in your browser
-2. click `Login` in the top-right card if you are not logged in
-3. choose `Register` to create a new account
-4. log in with the same username and password
-5. click `Rename` after logging in
-6. enter a pet name
-7. save the pet name
-8. right-click the pet to open the action menu
-9. choose actions such as `Sing`, `Dance`, `Cry`, `Play`, or `Greet`
-10. watch the pet state change and the balance increase
-
-## 9. Codebase Guide
-
-This section is meant to help another student understand where the main logic lives.
-
-### 9.1 FastAPI Backend
-
-Main file:
-
-- [backend-fastAPI/main.py](/Users/liuhanyu/PycharmProjects/732-project-python/backend-fastAPI/main.py)
-
-Important parts:
-
-- `AuthPayload`: request model for register/login
-- `PetActionPayload`: request model for pet actions
-- `pet_name_must_be_text`: custom validator that rejects numeric-only pet names
-- `/auth/register`: create account
-- `/auth/login`: log in
-- `/users/{username}`: load current user profile
-- `/pet/action`: update pet state, save pet name, and add `$1` balance
-
-Why this file matters:
-
-- It shows FastAPI automatic validation through `BaseModel`
-- It shows custom validation with `field_validator`
-- It keeps request structure and business logic relatively clean
-
-### 9.2 Express Backend
-
-Main file:
-
-- [backend-express/server.js](/Users/liuhanyu/PycharmProjects/732-project-python/backend-express/server.js)
-
-Important parts:
-
-- `validateAuthPayload`: manual validation for login/register
-- `validatePetActionPayload`: manual validation for pet actions
-- `/auth/register`: create account
-- `/auth/login`: log in
-- `/users/:username`: load current user profile
-- `/pet/action`: update pet state, save pet name, and add `$1` balance
-
-Why this file matters:
-
-- It implements the same feature set as FastAPI
-- It provides a comparison point for how much validation is written manually in Express
-
-### 9.3 Frontend
-
-Main files:
-
-- [frontend/src/App.jsx](/Users/liuhanyu/PycharmProjects/732-project-python/frontend/src/App.jsx)
-- [frontend/src/App.css](/Users/liuhanyu/PycharmProjects/732-project-python/frontend/src/App.css)
-- [frontend/src/index.css](/Users/liuhanyu/PycharmProjects/732-project-python/frontend/src/index.css)
-
-Important frontend responsibilities:
-
-- choosing the backend via `VITE_API_BASE_URL`
-- storing the current username in `localStorage`
-- showing login and rename panels
-- calling `/auth/register`, `/auth/login`, `/users/:username`, and `/pet/action`
-- updating displayed balance, pet name, and pet animation
-
-## 10. Common Problems And Fixes
-
-### Problem: `ERR_CONNECTION_REFUSED`
-
-Meaning:
-
-- the frontend is trying to contact a backend that is not running
-
-How to fix:
-
-- check whether FastAPI or Express is running
-- check `frontend/.env`
-- make sure the port matches the backend:
-  - FastAPI = `8000`
-  - Express = `3000`
-
-### Problem: frontend still talks to the wrong port after changing `.env`
-
-Meaning:
-
-- Vite is still using the old environment value
-
-How to fix:
-
-1. stop the frontend dev server
-2. restart it with `npm run dev`
-3. refresh the browser
-
-### Problem: `ENOSPC: no space left on device`
-
-Meaning:
-
-- your computer has run out of free disk space
-
-How to fix:
-
-- free disk space
-- remove temporary build/cache folders if needed
-- restart the frontend after space is available
-
-### Problem: the pet action menu opens but the action seems not to work
-
-Possible cause:
-
-- you are not logged in
-- the pet has not been named yet
-
-How to fix:
-
-1. log in
-2. click `Rename`
-3. save a valid pet name
-4. try the right-click actions again
-
-### Problem: a pet name like `12345` fails
-
-This is expected behavior.
-
-Why:
-
-- the FastAPI and Express versions both reject numeric-only pet names
-- this is part of the built-in/manual validation demonstration
-
-## 11. Files That Should Not Be Committed
-
-This repository should **not** include:
-
-- `node_modules/`
-- `dist/`
-- `__pycache__/`
-- local `.env` files
-- editor/system files such as `.idea/` and `.DS_Store`
-
-These are already covered by `.gitignore`.
-
-## 12. Privacy / Sensitive Data Check
-
-I checked this project folder for obvious secrets and private credentials.
-
-I did **not** find:
-
-- API keys
-- auth tokens
-- certificates
-- private key files
-- password files
-
-Local-only configuration:
-
-- `frontend/.env`
-
-This file should stay local and should not be committed to GitHub.
-
-## 13. Suggested Quick Start For A Marker
-
-If you only want the fastest way to test the project, use this:
-
-### Quick Start With FastAPI
-
-Terminal 1:
-
-```bash
-cd backend-fastAPI
-python3 -m pip install -r ../requirements.txt
-python3 -m uvicorn main:app --reload --host 127.0.0.1 --port 8000
-```
-
-Terminal 2:
+Copy and edit:
 
 ```bash
 cd frontend
 cp .env.example .env
 ```
 
-Edit `frontend/.env` so it contains:
+Set `frontend/.env` to the port you want (8000 or 3000). After changing it, **restart** `npm run dev`.
 
-```env
-VITE_API_BASE_URL=http://127.0.0.1:8000
-```
+---
 
-Then run:
+## Local development without Docker (optional)
+
+You can also run only MongoDB via Docker, then start the backend/frontend locally:
+
+### 1) Start MongoDB
 
 ```bash
+docker compose up mongo
+```
+
+### 2) Start FastAPI (local)
+
+```bash
+python3 -m pip install -r backend-fastAPI/requirements.txt
+export MONGO_URI="mongodb://localhost:27017/pet_app"
+cd backend-fastAPI
+uvicorn main:app --reload --host 127.0.0.1 --port 8000
+```
+
+### 3) Start Express (local)
+
+```bash
+cd backend-express
+npm install
+export MONGO_URI="mongodb://localhost:27017/pet_app"
+npm run dev
+```
+
+### 4) Start frontend (local)
+
+```bash
+cd frontend
 npm install
 npm run dev
 ```
 
-Open the local frontend URL from the Vite terminal.
+---
 
-## 14. Notes For Assessment
+## Demo flow (frontend)
 
-- This project is intentionally simple and beginner-friendly.
-- The FastAPI and Express backends were built to support feature comparison.
-- The FastAPI version is especially useful for demonstrating documentation, validation, and cleaner request handling.
+1. Open the frontend (`http://localhost:5173`)
+2. Click `Login` (top-right) → `Register` to create an account
+3. After registering/logging in, click `Rename` to set a pet name
+4. Right-click the pet and choose `Sing / Dance / Cry / Play / Greet`
+5. Each action persists state and increments balance by `+1`
+
+---
+
+## Code guide (where to look)
+
+- **FastAPI entry**: [`backend-fastAPI/main.py`](backend-fastAPI/main.py)
+  - Highlights: Pydantic `BaseModel`, `Literal` state constraints, `/docs`
+- **Express entry**: [`backend-express/server.js`](backend-express/server.js)
+  - Highlights: manual payload validation, Mongoose schema, same route set
+- **Frontend main logic**: [`frontend/src/App.jsx`](frontend/src/App.jsx)
+  - Highlights: `import.meta.env.VITE_API_BASE_URL`, login/rename, right-click action menu, backend API calls
+
+---
+
+## GitHub submission: what to commit vs not commit
+
+### Must commit (should be in the repo)
+
+- Source code: `backend-express/`, `backend-fastAPI/`, `frontend/src/`
+- Config and docs: `docker-compose.yml`, `Dockerfile`, `package.json`, `requirements.txt`, `README.md`
+- **Example env files**: e.g. `frontend/.env.example`
+
+### Do NOT commit (penalty / risk)
+
+- `node_modules/` (explicitly required by the course)
+- Frontend build output: `dist/`, `build/`, `.vite/`
+- Python cache: `__pycache__/`, `*.pyc`
+- Any local secrets/config: `.env`, `.env.*`, private key files (`*.pem` / `*.key`, etc.)
+- IDE/system files: `.idea/`, `.vscode/`, `.DS_Store`
+
+These are already covered by the root `.gitignore` (you can also run `git status` to double-check).
+
+---
+
+## Troubleshooting
+
+### 1) `ERR_CONNECTION_REFUSED`
+
+- Check whether the backend is running
+- Check whether the frontend is pointing to the correct port (8000 / 3000)
+
+### 2) Changed `.env` but requests still go to the old address
+
+- Vite needs a restart: stop `npm run dev` and start it again
+

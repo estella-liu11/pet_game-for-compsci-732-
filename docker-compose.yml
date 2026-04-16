@@ -1,0 +1,30 @@
+services:
+  mongo:
+    image: mongo
+
+  backend-express:
+    build: ./backend-express
+    ports:
+      - "3000:3000"
+    environment:
+      - MONGO_URI=mongodb://mongo:27017/pet_app
+    depends_on:
+      - mongo
+
+  backend-fastapi:
+    build: ./backend-fastAPI
+    ports:
+      - "8000:8000"
+    environment:
+      - MONGO_URI=mongodb://mongo:27017/pet_app
+    depends_on:
+      - mongo
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "5173:5173"
+    environment:
+      # This value is embedded into the frontend build (Vite reads env vars with the VITE_ prefix).
+      # The browser must be able to reach this address too, so we use localhost.
+      - VITE_API_BASE_URL=http://localhost:8000

@@ -99,6 +99,11 @@ function App() {
       return
     }
 
+    if (/^\d+$/.test(effectivePetName)) {
+      setError('Pet name must not be only numbers.')
+      return
+    }
+
     setError('')
     setMessage('')
 
@@ -259,6 +264,7 @@ function App() {
             <label>
               <span className="field-label"></span>
               <input
+                type="text"
                 value={petNameInput}
                 onChange={(event) => setPetNameInput(event.target.value)}
                 placeholder="Must be text, not only numbers"

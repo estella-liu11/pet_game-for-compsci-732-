@@ -1,24 +1,35 @@
+require("dotenv").config()
+
 const crypto = require("crypto")
 const express = require("express")
 const cors = require("cors")
+const mongoose = require("mongoose")
 
 const app = express()
-const PORT = process.env.PORT || 3000
 
-const usersStore = {}
-const allowedStates = new Set([
-  "standing",
-  "moving",
-  "singing",
-  "dancing",
-  "crying",
-  "cute-dog",
-  "greeting",
-])
-
+// ⭐ middleware (must be first)
 app.use(cors())
 app.use(express.json())
 
+const PORT = process.env.PORT || 3000
+
+// ⭐ Connect to MongoDB
+mongoose.connect(process.env.MONGO_URI)
+  .then(() => console.log("MongoDB connected"))
+  .catch(err => console.error("MongoDB error:", err))
+
+// ⭐ Define schema
+const userSchema = new mongoose.Schema({
+  username: { type: String, unique: true },
+  password_hash: String,
+  balance: { type: Number, default: 0 },
+  pet_name: { type: String, default: "" },
+  state: { type: String, default: "standing" },
+})
+
+const User = mongoose.model("User", userSchema)
+
+// ⭐ Utility functions
 function hashPassword(password) {
   return crypto.createHash("sha256").update(password).digest("hex")
 }
@@ -36,13 +47,10 @@ function serializeUser(user) {
   }
 }
 
-function getUser(username) {
-  return usersStore[username] || null
-}
-
+// ⭐ Validation
 function validateAuthPayload(req, res, next) {
-  const username = typeof req.body.username === "string" ? req.body.username.trim() : ""
-  const password = typeof req.body.password === "string" ? req.body.password : ""
+  const username = typeof req.body?.username === "string" ? req.body.username.trim() : ""
+  const password = typeof req.body?.password === "string" ? req.body.password : ""
 
   if (!username || username.length < 2 || username.length > 20) {
     return res.status(422).json(createError("Username must be 2 to 20 characters."))
@@ -57,10 +65,20 @@ function validateAuthPayload(req, res, next) {
   next()
 }
 
+const allowedStates = new Set([
+  "standing",
+  "moving",
+  "singing",
+  "dancing",
+  "crying",
+  "cute-dog",
+  "greeting",
+])
+
 function validatePetActionPayload(req, res, next) {
-  const username = typeof req.body.username === "string" ? req.body.username.trim() : ""
-  const petName = typeof req.body.pet_name === "string" ? req.body.pet_name.trim() : ""
-  const state = req.body.state
+  const username = typeof req.body?.username === "string" ? req.body.username.trim() : ""
+  const petName = typeof req.body?.pet_name === "string" ? req.body.pet_name.trim() : ""
+  const state = req.body?.state
 
   if (!username || username.length < 2 || username.length > 20) {
     return res.status(422).json(createError("Username must be 2 to 20 characters."))
@@ -71,7 +89,7 @@ function validatePetActionPayload(req, res, next) {
   }
 
   if (/^\d+$/.test(petName)) {
-    return res.status(422).json(createError("Pet name must be a string, not only numbers."))
+    return res.status(422).json(createError("Pet name must not be only numbers."))
   }
 
   if (!allowedStates.has(state)) {
@@ -83,43 +101,39 @@ function validatePetActionPayload(req, res, next) {
   next()
 }
 
+// ⭐ Routes
+
 app.get("/", (_req, res) => {
-  res.json({
-    message: "Express backend is running.",
-    storage: "in-memory demo store",
-    highlights: [
-      "Manual route setup",
-      "Manual validation",
-      "Same auth and reward feature set as FastAPI",
-    ],
-  })
+  res.json({ message: "Backend running with MongoDB" })
 })
 
-app.post("/auth/register", validateAuthPayload, (req, res) => {
+// Register
+app.post("/auth/register", validateAuthPayload, async (req, res) => {
   const { username, password } = req.body
 
-  if (getUser(username)) {
+  const existing = await User.findOne({ username })
+  if (existing) {
     return res.status(409).json(createError("Username already exists."))
   }
 
-  const user = {
+  const user = new User({
     username,
     password_hash: hashPassword(password),
-    balance: 0,
-    pet_name: "",
-    state: "standing",
-  }
+  })
 
-  usersStore[username] = user
+  await user.save()
+
   res.json(serializeUser(user))
 })
 
-app.post("/auth/login", validateAuthPayload, (req, res) => {
+// Login
+app.post("/auth/login", validateAuthPayload, async (req, res) => {
   const { username, password } = req.body
-  const user = getUser(username)
+
+  const user = await User.findOne({ username })
 
   if (!user) {
-    return res.status(404).json(createError("User not found. Please register first."))
+    return res.status(404).json(createError("User not found."))
   }
 
   if (user.password_hash !== hashPassword(password)) {
@@ -129,46 +143,55 @@ app.post("/auth/login", validateAuthPayload, (req, res) => {
   res.json(serializeUser(user))
 })
 
-app.get("/users/:username", (req, res) => {
-  const username = typeof req.params.username === "string" ? req.params.username.trim() : ""
-  const user = getUser(username)
+// Get user
+app.get("/users/:username", async (req, res) => {
+  const username = req.params.username.trim()
+
+  const user = await User.findOne({ username })
 
   if (!user) {
-    return res.status(404).json(createError("User not found. Please register first."))
+    return res.status(404).json(createError("User not found."))
   }
 
   res.json(serializeUser(user))
 })
 
-app.get("/pet", (req, res) => {
-  const username = typeof req.query.username === "string" ? req.query.username.trim() : ""
-  const user = getUser(username)
+// Get pet
+app.get("/pet", async (req, res) => {
+  const username = req.query.username?.trim()
+
+  const user = await User.findOne({ username })
 
   if (!user) {
-    return res.status(404).json(createError("User not found. Please register first."))
+    return res.status(404).json(createError("User not found."))
   }
 
   res.json({
-    state: user.state ?? "standing",
-    pet_name: user.pet_name ?? "",
+    state: user.state,
+    pet_name: user.pet_name,
   })
 })
 
-app.post("/pet/action", validatePetActionPayload, (req, res) => {
-  const { username, pet_name: petName, state } = req.body
-  const user = getUser(username)
+// Pet action
+app.post("/pet/action", validatePetActionPayload, async (req, res) => {
+  const { username, pet_name, state } = req.body
+
+  const user = await User.findOne({ username })
 
   if (!user) {
-    return res.status(404).json(createError("User not found. Please register first."))
+    return res.status(404).json(createError("User not found."))
   }
 
-  user.pet_name = petName
+  user.pet_name = pet_name
   user.state = state
-  user.balance = (user.balance ?? 0) + 1
+  user.balance += 1
+
+  await user.save()
 
   res.json(serializeUser(user))
 })
 
+// Start server
 app.listen(PORT, () => {
-  console.log(`Express running on http://127.0.0.1:${PORT}`)
+  console.log(`Server running on http://localhost:${PORT}`)
 })
