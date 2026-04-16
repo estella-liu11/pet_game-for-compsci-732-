@@ -20,12 +20,15 @@ jobs:
 
       # build docker-compose
       - name: Build containers
-        run: docker-compose build
+        run: docker compose build
 
       # run test (options)
       - name: Run containers
-        run: docker-compose up -d
+        run: docker compose up -d
 
       # 
       - name: Test backend
         run: curl http://localhost:3000 || exit 1
+
+      - name: Wait for services
+        run: sleep 10
